@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#4f46e5">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="StudyTrack">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>StudyTrack</title>
+<style>
+:root{--bg:#f6f7fb;--card:#fff;--text:#1f2433;--muted:#6b7280;--line:#e5e7ee;--brand:#4f46e5;--brand-soft:#eef0ff;--good:#16a34a;--warn:#d97706;--bad:#dc2626}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1220;--card:#181c30;--text:#eceefa;--muted:#9aa1bd;--line:#2a2f4a;--brand:#818cf8;--brand-soft:#232850}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+header{padding:calc(14px + env(safe-area-inset-top)) 18px 6px}
+header h1{margin:0;font-size:22px}
+header p{margin:2px 0 0;color:var(--muted);font-size:14px}
+main{padding:8px 14px 20px;max-width:720px;margin:0 auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:10px 0}
+.card h2{margin:0 0 8px;font-size:16px}
+.row{display:flex;align-items:center;gap:10px}
+.grow{flex:1;min-width:0}
+.muted{color:var(--muted);font-size:13px}
+.pill{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;background:var(--brand-soft);color:var(--brand);margin-right:4px}
+.pill.good{background:#dcfce7;color:#166534}.pill.warn{background:#fef3c7;color:#92400e}.pill.bad{background:#fee2e2;color:#991b1b}
+.item{padding:10px 0;border-top:1px solid var(--line)}
+.item:first-of-type{border-top:0}
+.item .t{font-weight:600}
+button,.btn{font:inherit;border:0;border-radius:10px;padding:9px 14px;background:var(--brand);color:#fff;cursor:pointer}
+button.ghost{background:var(--brand-soft);color:var(--brand)}
+button.danger{background:#fee2e2;color:#991b1b}
+button.small{padding:5px 10px;font-size:13px}
+.fab{position:fixed;right:18px;bottom:calc(84px + env(safe-area-inset-bottom));width:54px;height:54px;border-radius:50%;font-size:28px;line-height:1;padding:0;box-shadow:0 6px 18px rgba(79,70,229,.4)}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;background:none;color:var(--muted);border-radius:0;padding:10px 2px 8px;font-size:11px}
+nav button span{display:block;font-size:20px}
+nav button.on{color:var(--brand);font-weight:700}
+input,select,textarea{font:inherit;width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--text)}
+textarea{min-height:80px}
+label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
+label.chk{display:flex;align-items:center;gap:8px;color:var(--text);font-size:15px}
+label.chk input{width:auto}
+input[type=checkbox]{width:22px;height:22px}
+dialog{border:0;border-radius:16px;padding:18px;width:min(92vw,480px);background:var(--card);color:var(--text);max-height:88vh;overflow:auto}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.stat{background:var(--brand-soft);border-radius:12px;padding:10px;text-align:center}
+.stat b{display:block;font-size:22px;color:var(--brand)}
+.bar{height:8px;border-radius:9px;background:var(--line);overflow:hidden;margin-top:6px}
+.bar i{display:block;height:100%;background:var(--brand)}
+.empty{color:var(--muted);text-align:center;padding:18px 6px}
+.filters{display:flex;gap:6px;overflow:auto;padding:4px 0 2px}
+.filters button{white-space:nowrap}
+</style>
+</head>
+<body>
+<header><h1 id="title">Today</h1><p id="sub"></p></header>
+<main id="view"></main>
+<button class="fab" id="fab" aria-label="Add">+</button>
+<nav id="nav"></nav>
+<dialog id="dlg"></dialog>
+
+<script>
+"use strict";
+const KEY = "studytrack.v1";
+const TABS = [
+  {id:"today", label:"Today", icon:"☀️"},
+  {id:"classes", label:"Classes", icon:"🎓"},
+  {id:"concepts", label:"Concepts", icon:"💡"},
+  {id:"intern", label:"Internships", icon:"💼"},
+  {id:"log", label:"Log", icon:"📓"},
+  {id:"more", label:"More", icon:"⚙️"}
+];
+let S = load();
+let tab = "today";
+let filters = {classes:"all", concepts:"all", intern:"all"};
+
+function blank(){ return {name:"", classes:[], concepts:[], internships:[], log:[]}; }
+function load(){
+  try { return Object.assign(blank(), JSON.parse(localStorage.getItem(KEY)) || {}); }
+  catch(e){ return blank(); }
+}
+function save(){ try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){ alert("Could not save: storage is full or blocked."); } }
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,6);
+const iso = d => { const x = new Date(d); return x.getFullYear()+"-"+String(x.getMonth()+1).padStart(2,"0")+"-"+String(x.getDate()).padStart(2,"0"); };
+const today = () => iso(new Date());
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt = d => d ? new Date(d+"T00:00:00").toLocaleDateString(undefined,{month:"short",day:"numeric"}) : "";
+const daysUntil = d => Math.round((new Date(d+"T00:00:00") - new Date(today()+"T00:00:00")) / 86400000);
+const className = id => (S.classes.find(c => c.id === id) || {}).name || "";
+
+/* ---------- streak & stats ---------- */
+function activityDates(){
+  const s = new Set();
+  S.concepts.forEach(c => (c.covered||[]).forEach(d => s.add(d)));
+  S.log.forEach(l => s.add(l.date));
+  return s;
+}
+function streak(){
+  const a = activityDates(); let n = 0; const d = new Date();
+  if (!a.has(iso(d))) d.setDate(d.getDate()-1);
+  while (a.has(iso(d))) { n++; d.setDate(d.getDate()-1); }
+  return n;
+}
+
+/* ---------- form dialog ---------- */
+function openForm(title, fields, vals, onSave, onDelete){
+  const dlg = document.getElementById("dlg");
+  const f = fields.map(x => {
+    const v = vals[x.k] ?? (x.def ?? "");
+    if (x.type === "select") return `<label>${x.label}<select name="${x.k}">${x.options.map(o => { const [val,lab] = Array.isArray(o)?o:[o,o]; return `<option value="${esc(val)}" ${val===v?"selected":""}>${esc(lab)}</option>`; }).join("")}</select></label>`;
+    if (x.type === "textarea") return `<label>${x.label}<textarea name="${x.k}">${esc(v)}</textarea></label>`;
+    if (x.type === "checkbox") return `<label class="chk"><input type="checkbox" name="${x.k}" ${vals[x.k] ?? x.def ? "checked":""}> ${x.label}</label>`;
+    return `<label>${x.label}<input name="${x.k}" type="${x.type||"text"}" value="${esc(v)}" ${x.req?"required":""} ${x.step?`step="${x.step}"`:""}></label>`;
+  }).join("");
+  dlg.innerHTML = `<form method="dialog" id="f"><h2 style="margin-top:0">${title}</h2>${f}
+    <div class="row" style="margin-top:16px"><button type="submit">Save</button><button type="button" class="ghost" id="cx">Cancel</button><span class="grow"></span>${onDelete?'<button type="button" class="danger" id="del">Delete</button>':""}</div></form>`;
+  const form = dlg.querySelector("#f");
+  form.onsubmit = e => {
+    e.preventDefault();
+    const out = {};
+    fields.forEach(x => { const el = form.elements[x.k]; out[x.k] = x.type==="checkbox" ? el.checked : x.type==="number" ? (el.value===""?"":Number(el.value)) : el.value.trim(); });
+    onSave(out); save(); dlg.close(); render();
+  };
+  dlg.querySelector("#cx").onclick = () => dlg.close();
+  if (onDelete) dlg.querySelector("#del").onclick = () => { if (confirm("Delete this?")) { onDelete(); save(); dlg.close(); render(); } };
+  dlg.showModal();
+}
+
+/* ---------- editors ---------- */
+const CLASS_STATUS = [["inprogress","In progress"],["planned","Still to take"],["done","Completed"]];
+function editClass(id){
+  const c = S.classes.find(x => x.id === id) || {};
+  openForm(id?"Edit class":"Add class", [
+    {k:"name",label:"Class name",req:true},
+    {k:"code",label:"Course code (optional)"},
+    {k:"status",label:"Status",type:"select",options:CLASS_STATUS,def:"inprogress"},
+    {k:"term",label:"Term / semester (e.g. Spring 2027)"},
+    {k:"credits",label:"Credits",type:"number"},
+    {k:"instructor",label:"Instructor"},
+    {k:"schedule",label:"Days / time (e.g. Mon/Wed 10:00)"},
+    {k:"grade",label:"Grade (optional)"},
+    {k:"notes",label:"Notes",type:"textarea"}
+  ], c, v => { if (id) Object.assign(c, v); else S.classes.push({id:uid(), ...v}); }, id ? () => { S.classes = S.classes.filter(x => x.id !== id); } : null);
+}
+const CONCEPT_STATUS = [["todo","To learn"],["learning","Learning"],["mastered","Mastered"]];
+function editConcept(id){
+  const c = S.concepts.find(x => x.id === id) || {};
+  openForm(id?"Edit concept":"Add concept", [
+    {k:"title",label:"Concept / topic",req:true},
+    {k:"classId",label:"Class",type:"select",options:[["","— none —"], ...S.classes.map(x => [x.id, x.name])]},
+    {k:"status",label:"Status",type:"select",options:CONCEPT_STATUS,def:"todo"},
+    {k:"daily",label:"Review every day until mastered",type:"checkbox"},
+    {k:"due",label:"Cover by (optional)",type:"date"},
+    {k:"notes",label:"Notes",type:"textarea"}
+  ], c, v => { if (id) Object.assign(c, v); else S.concepts.push({id:uid(), covered:[], ...v}); }, id ? () => { S.concepts = S.concepts.filter(x => x.id !== id); } : null);
+}
+const INTERN_STATUS = [["interested","Interested"],["applied","Applied"],["interview","Interviewing"],["offer","Offer"],["rejected","Rejected"],["accepted","Accepted"]];
+function editIntern(id){
+  const c = S.internships.find(x => x.id === id) || {};
+  openForm(id?"Edit internship":"Add internship", [
+    {k:"company",label:"Company",req:true},
+    {k:"role",label:"Role"},
+    {k:"status",label:"Status",type:"select",options:INTERN_STATUS,def:"interested"},
+    {k:"deadline",label:"Application deadline",type:"date"},
+    {k:"next",label:"Next step date (interview, follow-up)",type:"date"},
+    {k:"link",label:"Link"},
+    {k:"notes",label:"Notes",type:"textarea"}
+  ], c, v => { if (id) Object.assign(c, v); else S.internships.push({id:uid(), ...v}); }, id ? () => { S.internships = S.internships.filter(x => x.id !== id); } : null);
+}
+function editLog(id){
+  const c = S.log.find(x => x.id === id) || {};
+  openForm(id?"Edit entry":"Log your day", [
+    {k:"date",label:"Date",type:"date",def:today(),req:true},
+    {k:"hours",label:"Hours studied",type:"number",step:"0.25"},
+    {k:"mood",label:"How was today?",type:"select",options:["🙂 Good","😐 Okay","😩 Hard"],def:"🙂 Good"},
+    {k:"did",label:"What did you do? (classes, study, internship work)",type:"textarea"},
+    {k:"next",label:"Tomorrow's plan",type:"textarea"}
+  ], c, v => { if (id) Object.assign(c, v); else S.log.push({id:uid(), ...v}); }, id ? () => { S.log = S.log.filter(x => x.id !== id); } : null);
+}
+
+/* ---------- actions ---------- */
+function toggleCovered(id){
+  const c = S.concepts.find(x => x.id === id); if (!c) return;
+  c.covered = c.covered || [];
+  const t = today(), i = c.covered.indexOf(t);
+  if (i >= 0) c.covered.splice(i,1); else { c.covered.push(t); if (c.status === "todo") c.status = "learning"; }
+  save(); render();
+}
+function setConceptStatus(id, st){ const c = S.concepts.find(x => x.id === id); if (c) { c.status = st; save(); render(); } }
+
+/* ---------- views ---------- */
+function viewToday(){
+  const t = today();
+  const due = S.concepts.filter(c => c.status !== "mastered" && (c.daily || (c.due && c.due <= t)));
+  const doneN = due.filter(c => (c.covered||[]).includes(t)).length;
+  const current = S.classes.filter(c => c.status === "inprogress");
+  const dl = S.internships.flatMap(i => [
+      i.deadline && ["applied","rejected","accepted","offer"].indexOf(i.status) < 0 ? {i, d:i.deadline, what:"Application due"} : null,
+      i.next && ["rejected","accepted"].indexOf(i.status) < 0 ? {i, d:i.next, what:"Next step"} : null
+    ]).filter(x => x && daysUntil(x.d) >= 0 && daysUntil(x.d) <= 14).sort((a,b) => a.d.localeCompare(b.d));
+  const todayLog = S.log.find(l => l.date === t);
+  const mastered = S.concepts.filter(c => c.status === "mastered").length;
+  return `
+  <div class="stats">
+    <div class="stat"><b>🔥 ${streak()}</b><span class="muted">day streak</span></div>
+    <div class="stat"><b>${doneN}/${due.length}</b><span class="muted">concepts today</span></div>
+    <div class="stat"><b>${mastered}</b><span class="muted">mastered</span></div>
+  </div>
+  <div class="card"><h2>Concepts to cover today</h2>
+    ${due.length ? due.map(c => {
+      const ok = (c.covered||[]).includes(t), late = c.due && c.due < t;
+      return `<div class="item row"><input type="checkbox" ${ok?"checked":""} onchange="toggleCovered('${c.id}')">
+        <div class="grow" onclick="editConcept('${c.id}')"><div class="t" style="${ok?"text-decoration:line-through;opacity:.6":""}">${esc(c.title)}</div>
+        <div class="muted">${esc(className(c.classId))}${late?` <span class="pill bad">overdue</span>`:""}${c.due&&!late?` · by ${fmt(c.due)}`:""}</div></div>
+        <button class="small ghost" onclick="setConceptStatus('${c.id}','mastered')">Mastered</button></div>`;
+    }).join("") : `<div class="empty">Nothing scheduled. Add a concept and mark it "review every day" or give it a date.</div>`}
+  </div>
+  <div class="card"><h2>Classes right now</h2>
+    ${current.length ? current.map(c => `<div class="item" onclick="editClass('${c.id}')"><div class="t">${esc(c.name)} <span class="muted">${esc(c.code)}</span></div><div class="muted">${esc(c.schedule)}${c.instructor?" · "+esc(c.instructor):""}</div></div>`).join("") : `<div class="empty">No classes in progress yet.</div>`}
+  </div>
+  <div class="card"><h2>Internship deadlines (next 14 days)</h2>
+    ${dl.length ? dl.map(x => { const n = daysUntil(x.d); return `<div class="item" onclick="editIntern('${x.i.id}')"><div class="t">${esc(x.i.company)}</div><div class="muted">${x.what}: ${fmt(x.d)} <span class="pill ${n<=3?"bad":"warn"}">${n===0?"today":n+"d"}</span></div></div>`; }).join("") : `<div class="empty">Nothing coming up.</div>`}
+  </div>
+  <div class="card"><h2>Today's log</h2>
+    ${todayLog ? `<div onclick="editLog('${todayLog.id}')"><div>${esc(todayLog.mood)} ${todayLog.hours!==""&&todayLog.hours!=null?`· ${todayLog.hours}h`:""}</div><div class="muted">${esc(todayLog.did)}</div></div>` : `<button onclick="editLog()">Log your day</button>`}
+  </div>`;
+}
+
+function filterBar(key, opts){
+  return `<div class="filters">${opts.map(([v,l]) => `<button class="small ${filters[key]===v?"":"ghost"}" onclick="filters['${key}']='${v}';render()">${l}</button>`).join("")}</div>`;
+}
+
+function viewClasses(){
+  const f = filters.classes;
+  const list = S.classes.filter(c => f==="all" || c.status===f);
+  const credits = S.classes.filter(c => c.status==="done").reduce((a,c) => a + (Number(c.credits)||0), 0);
+  return `${filterBar("classes",[["all","All"],...CLASS_STATUS])}
+  <div class="muted" style="padding:4px 2px">${S.classes.filter(c=>c.status==="done").length} completed · ${credits} credits earned</div>
+  ${list.length ? list.map(c => `<div class="card" onclick="editClass('${c.id}')"><div class="row"><div class="grow"><div class="t" style="font-weight:700">${esc(c.name)} <span class="muted">${esc(c.code)}</span></div>
+    <div class="muted">${esc(c.term)}${c.credits!==""&&c.credits!=null?" · "+c.credits+" cr":""}${c.instructor?" · "+esc(c.instructor):""}</div>
+    ${c.schedule?`<div class="muted">${esc(c.schedule)}</div>`:""}</div>
+    <div><span class="pill ${c.status==="done"?"good":""}">${(CLASS_STATUS.find(x=>x[0]===c.status)||[])[1]||""}</span>${c.grade?`<div style="text-align:right;font-weight:700">${esc(c.grade)}</div>`:""}</div></div></div>`).join("") : `<div class="empty">No classes here yet. Tap + to add one.</div>`}`;
+}
+
+function viewConcepts(){
+  const f = filters.concepts;
+  const list = S.concepts.filter(c => f==="all" || c.status===f);
+  return `${filterBar("concepts",[["all","All"],...CONCEPT_STATUS])}
+  ${list.length ? list.map(c => {
+    const n = (c.covered||[]).length;
+    return `<div class="card" onclick="editConcept('${c.id}')"><div class="row"><div class="grow"><div style="font-weight:700">${esc(c.title)}</div>
+      <div class="muted">${esc(className(c.classId))}${c.due?` · by ${fmt(c.due)}`:""}${c.daily?" · daily":""} · covered ${n}×</div></div>
+      <span class="pill ${c.status==="mastered"?"good":""}">${(CONCEPT_STATUS.find(x=>x[0]===c.status)||[])[1]}</span></div></div>`;
+  }).join("") : `<div class="empty">No concepts yet. Tap + to add what you need to learn.</div>`}`;
+}
+
+function viewIntern(){
+  const f = filters.intern;
+  const list = S.internships.filter(c => f==="all" || c.status===f);
+  const cls = {offer:"good",accepted:"good",rejected:"bad",interview:"warn"};
+  return `${filterBar("intern",[["all","All"],...INTERN_STATUS])}
+  ${list.length ? list.map(i => `<div class="card" onclick="editIntern('${i.id}')"><div class="row"><div class="grow"><div style="font-weight:700">${esc(i.company)}</div>
+    <div class="muted">${esc(i.role)}${i.deadline?` · due ${fmt(i.deadline)}`:""}${i.next?` · next ${fmt(i.next)}`:""}</div>
+    ${i.link?`<div class="muted"><a href="${esc(i.link)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">Open link</a></div>`:""}</div>
+    <span class="pill ${cls[i.status]||""}">${(INTERN_STATUS.find(x=>x[0]===i.status)||[])[1]}</span></div></div>`).join("") : `<div class="empty">No internships tracked. Tap + to add one.</div>`}`;
+}
+
+function viewLog(){
+  const list = [...S.log].sort((a,b) => b.date.localeCompare(a.date));
+  const week = S.log.filter(l => daysUntil(l.date) > -7 && daysUntil(l.date) <= 0).reduce((a,l) => a + (Number(l.hours)||0), 0);
+  return `<div class="muted" style="padding:4px 2px">${week} study hours in the last 7 days</div>
+  ${list.length ? list.map(l => `<div class="card" onclick="editLog('${l.id}')"><div class="row"><div class="grow" style="font-weight:700">${fmt(l.date)} ${esc(l.mood)}</div><div class="muted">${l.hours!==""&&l.hours!=null?l.hours+"h":""}</div></div>
+    ${l.did?`<div style="white-space:pre-wrap">${esc(l.did)}</div>`:""}${l.next?`<div class="muted" style="margin-top:6px;white-space:pre-wrap">Next: ${esc(l.next)}</div>`:""}</div>`).join("") : `<div class="empty">No entries yet. Tap + to log your day.</div>`}`;
+}
+
+function viewMore(){
+  return `<div class="card"><h2>Your name</h2><input id="nm" value="${esc(S.name)}" placeholder="Name" onchange="S.name=this.value.trim();save();render()"></div>
+  <div class="card"><h2>Backup</h2><p class="muted">Your data lives only on this device. Export a backup now and then, or to move to a new phone.</p>
+    <div class="row"><button onclick="exportData()">Export backup</button><button class="ghost" onclick="document.getElementById('imp').click()">Import</button></div>
+    <input type="file" id="imp" accept="application/json" hidden onchange="importData(this)"></div>
+  <div class="card"><h2>Danger zone</h2><button class="danger" onclick="if(confirm('Erase everything on this device?')){S=blank();save();render()}">Erase all data</button></div>`;
+}
+function exportData(){
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(S,null,2)],{type:"application/json"}));
+  a.download = "studytrack-backup-"+today()+".json"; a.click();
+}
+function importData(inp){
+  const f = inp.files[0]; if (!f) return;
+  const r = new FileReader();
+  r.onload = () => { try { const d = JSON.parse(r.result); if (!Array.isArray(d.classes)) throw 0; S = Object.assign(blank(), d); save(); render(); alert("Backup restored."); } catch(e){ alert("That file is not a valid backup."); } };
+  r.readAsText(f);
+}
+
+/* ---------- shell ---------- */
+const ADD = {classes:()=>editClass(), concepts:()=>editConcept(), intern:()=>editIntern(), log:()=>editLog(), today:()=>editConcept()};
+function render(){
+  const hr = new Date().getHours();
+  const hello = (hr<12?"Good morning":hr<18?"Good afternoon":"Good evening") + (S.name?", "+S.name:"");
+  document.getElementById("title").textContent = tab==="today" ? hello : TABS.find(t=>t.id===tab).label;
+  document.getElementById("sub").textContent = tab==="today" ? new Date().toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric"}) : "";
+  document.getElementById("view").innerHTML = {today:viewToday,classes:viewClasses,concepts:viewConcepts,intern:viewIntern,log:viewLog,more:viewMore}[tab]();
+  document.getElementById("fab").style.display = ADD[tab] ? "" : "none";
+  document.getElementById("nav").innerHTML = TABS.map(t => `<button class="${t.id===tab?"on":""}" onclick="go('${t.id}')"><span>${t.icon}</span>${t.label}</button>`).join("");
+}
+function go(t){ tab = t; render(); window.scrollTo(0,0); }
+document.getElementById("fab").onclick = () => ADD[tab] && ADD[tab]();
+render();
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
+</script>
+</body>
+</html>
