@@ -16,16 +16,20 @@
 @media (prefers-color-scheme:dark){:root{--bg:#0f1220;--card:#181c30;--text:#eceefa;--muted:#9aa1bd;--line:#2a2f4a;--brand:#818cf8;--brand-soft:#232850}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;padding-bottom:calc(76px + env(safe-area-inset-bottom))}
-header{padding:calc(14px + env(safe-area-inset-top)) 18px 6px}
+header{padding:calc(14px + env(safe-area-inset-top)) 14px 6px 18px;max-width:720px;margin:0 auto}
 header h1{margin:0;font-size:22px}
 header p{margin:2px 0 0;color:var(--muted);font-size:14px}
+.hbtns{display:flex;gap:6px}
+.hbtns button{padding:7px 9px;font-size:17px;line-height:1}
+.hbtns button.on{background:var(--brand);color:#fff}
 main{padding:8px 14px 20px;max-width:720px;margin:0 auto}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:10px 0}
 .card h2{margin:0 0 8px;font-size:16px}
+.card.today{border-color:var(--brand);box-shadow:0 0 0 1px var(--brand)}
 .row{display:flex;align-items:center;gap:10px}
 .grow{flex:1;min-width:0}
 .muted{color:var(--muted);font-size:13px}
-.pill{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;background:var(--brand-soft);color:var(--brand);margin-right:4px}
+.pill{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;background:var(--brand-soft);color:var(--brand);margin-right:4px;white-space:nowrap}
 .pill.good{background:#dcfce7;color:#166534}.pill.warn{background:#fef3c7;color:#92400e}.pill.bad{background:#fee2e2;color:#991b1b}
 .item{padding:10px 0;border-top:1px solid var(--line)}
 .item:first-of-type{border-top:0}
@@ -44,7 +48,13 @@ textarea{min-height:80px}
 label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
 label.chk{display:flex;align-items:center;gap:8px;color:var(--text);font-size:15px}
 label.chk input{width:auto}
-input[type=checkbox]{width:22px;height:22px}
+input[type=checkbox]{width:22px;height:22px;flex:none}
+.lbl{font-size:13px;color:var(--muted);margin:10px 0 4px}
+.days{display:flex;gap:6px;flex-wrap:wrap}
+.dchip{margin:0}
+.dchip input{display:none}
+.dchip span{display:block;padding:7px 10px;border-radius:9px;background:var(--brand-soft);color:var(--brand);font-size:13px}
+.dchip input:checked+span{background:var(--brand);color:#fff}
 dialog{border:0;border-radius:16px;padding:18px;width:min(92vw,480px);background:var(--card);color:var(--text);max-height:88vh;overflow:auto}
 dialog::backdrop{background:rgba(0,0,0,.45)}
 .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
@@ -55,10 +65,23 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 .empty{color:var(--muted);text-align:center;padding:18px 6px}
 .filters{display:flex;gap:6px;overflow:auto;padding:4px 0 2px}
 .filters button{white-space:nowrap}
+.seg{display:flex;gap:6px;margin:6px 0}
+.seg button{flex:1;padding:8px 4px;font-size:14px}
+.chart{display:flex;align-items:flex-end;gap:6px;height:100px;margin-top:6px}
+.chart .col{flex:1;text-align:center;font-size:11px;color:var(--muted);display:flex;flex-direction:column;justify-content:flex-end;height:100%}
+.chart .col i{display:block;background:var(--brand);border-radius:6px 6px 0 0;min-height:2px}
+.chart .col b{font-weight:600;color:var(--text);font-size:11px;min-height:14px}
+.timer{font-size:64px;font-weight:700;text-align:center;letter-spacing:1px;margin:10px 0;font-variant-numeric:tabular-nums}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 </style>
 </head>
 <body>
-<header><h1 id="title">Today</h1><p id="sub"></p></header>
+<header>
+  <div class="row">
+    <div class="grow"><h1 id="title">Today</h1><p id="sub"></p></div>
+    <div class="hbtns" id="hbtns"></div>
+  </div>
+</header>
 <main id="view"></main>
 <button class="fab" id="fab" aria-label="Add">+</button>
 <nav id="nav"></nav>
@@ -67,33 +90,66 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 <script>
 "use strict";
 const KEY = "studytrack.v1";
+const DAYS = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
 const TABS = [
   {id:"today", label:"Today", icon:"☀️"},
-  {id:"classes", label:"Classes", icon:"🎓"},
+  {id:"classes", label:"School", icon:"🎓"},
   {id:"concepts", label:"Concepts", icon:"💡"},
   {id:"intern", label:"Internships", icon:"💼"},
-  {id:"log", label:"Log", icon:"📓"},
-  {id:"more", label:"More", icon:"⚙️"}
+  {id:"log", label:"Log", icon:"📓"}
 ];
-let S = load();
-let tab = "today";
-let filters = {classes:"all", concepts:"all", intern:"all"};
+const HBTNS = [["search","🔍","Search"],["timer","⏱","Focus timer"],["week","📅","Week"],["more","⚙️","Settings"]];
+const TITLES = {classes:"School", concepts:"Concepts", intern:"Internships", log:"Daily log", week:"Week", search:"Search", timer:"Focus timer", more:"Settings"};
+const GP = {"A+":4,"A":4,"A-":3.7,"B+":3.3,"B":3,"B-":2.7,"C+":2.3,"C":2,"C-":1.7,"D+":1.3,"D":1,"D-":0.7,"F":0};
 
-function blank(){ return {name:"", classes:[], concepts:[], internships:[], log:[]}; }
-function load(){
-  try { return Object.assign(blank(), JSON.parse(localStorage.getItem(KEY)) || {}); }
-  catch(e){ return blank(); }
+let S = load();
+let tab = "today", cs = "classes", weekOff = 0, searchQ = "";
+let filters = {classes:"all", concepts:"all", intern:"all", work:"open"};
+
+/* ---------- data ---------- */
+function blank(){ return {name:"", classes:[], concepts:[], internships:[], log:[], work:[], plan:[], settings:{remind:false, time:"08:00", last:""}}; }
+function norm(d){
+  const o = Object.assign(blank(), d || {});
+  o.settings = Object.assign(blank().settings, o.settings || {});
+  ["classes","concepts","internships","log","work","plan"].forEach(k => { if (!Array.isArray(o[k])) o[k] = []; });
+  return o;
 }
+function load(){ try { return norm(JSON.parse(localStorage.getItem(KEY))); } catch(e){ return blank(); } }
 function save(){ try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){ alert("Could not save: storage is full or blocked."); } }
+
+/* ---------- helpers ---------- */
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,6);
 const iso = d => { const x = new Date(d); return x.getFullYear()+"-"+String(x.getMonth()+1).padStart(2,"0")+"-"+String(x.getDate()).padStart(2,"0"); };
 const today = () => iso(new Date());
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt = d => d ? new Date(d+"T00:00:00").toLocaleDateString(undefined,{month:"short",day:"numeric"}) : "";
 const daysUntil = d => Math.round((new Date(d+"T00:00:00") - new Date(today()+"T00:00:00")) / 86400000);
+const monIdx = d => (d.getDay()+6)%7;
 const className = id => (S.classes.find(c => c.id === id) || {}).name || "";
+const tfmt = t => { if (!t) return ""; const [h,m] = t.split(":").map(Number); return ((h%12)||12) + (m ? ":"+String(m).padStart(2,"0") : "") + (h<12?"am":"pm"); };
+const fmtH = h => (Math.round(h*100)/100) + "h";
+const mmss = s => String(Math.floor(s/60)).padStart(2,"0") + ":" + String(s%60).padStart(2,"0");
+function when(c){
+  const d = (c.days||[]).map(i => DAYS[i]).join("/");
+  const t = c.start ? tfmt(c.start) + (c.end ? "–"+tfmt(c.end) : "") : "";
+  return [d, t, c.room, c.schedule].filter(Boolean).join(" · ");
+}
+function gpaOf(list){
+  let pts = 0, cr = 0;
+  list.forEach(c => { const g = GP[String(c.grade||"").toUpperCase().trim()], k = Number(c.credits)||0; if (g !== undefined && k > 0){ pts += g*k; cr += k; } });
+  return cr ? pts/cr : null;
+}
+function dueLabel(d){
+  if (!d) return "";
+  const n = daysUntil(d);
+  if (n < 0) return `<span class="pill bad">${-n}d overdue</span>`;
+  if (n === 0) return `<span class="pill warn">today</span>`;
+  if (n === 1) return `<span class="pill warn">tomorrow</span>`;
+  if (n <= 7) return `<span class="pill">${n}d</span>`;
+  return `<span class="muted">${fmt(d)}</span>`;
+}
 
-/* ---------- streak & stats ---------- */
+/* ---------- streak ---------- */
 function activityDates(){
   const s = new Set();
   S.concepts.forEach(c => (c.covered||[]).forEach(d => s.add(d)));
@@ -106,12 +162,15 @@ function streak(){
   while (a.has(iso(d))) { n++; d.setDate(d.getDate()-1); }
   return n;
 }
+function hoursOn(date){ return S.log.filter(l => l.date === date).reduce((a,l) => a + (Number(l.hours)||0), 0); }
 
 /* ---------- form dialog ---------- */
 function openForm(title, fields, vals, onSave, onDelete){
   const dlg = document.getElementById("dlg");
+  if (dlg.open) dlg.close();
   const f = fields.map(x => {
     const v = vals[x.k] ?? (x.def ?? "");
+    if (x.type === "days") { const cur = vals[x.k] || []; return `<div class="lbl">${x.label}</div><div class="days">${DAYS.map((d,i) => `<label class="dchip"><input type="checkbox" data-day="${i}" ${cur.includes(i)?"checked":""}><span>${d}</span></label>`).join("")}</div>`; }
     if (x.type === "select") return `<label>${x.label}<select name="${x.k}">${x.options.map(o => { const [val,lab] = Array.isArray(o)?o:[o,o]; return `<option value="${esc(val)}" ${val===v?"selected":""}>${esc(lab)}</option>`; }).join("")}</select></label>`;
     if (x.type === "textarea") return `<label>${x.label}<textarea name="${x.k}">${esc(v)}</textarea></label>`;
     if (x.type === "checkbox") return `<label class="chk"><input type="checkbox" name="${x.k}" ${vals[x.k] ?? x.def ? "checked":""}> ${x.label}</label>`;
@@ -123,7 +182,11 @@ function openForm(title, fields, vals, onSave, onDelete){
   form.onsubmit = e => {
     e.preventDefault();
     const out = {};
-    fields.forEach(x => { const el = form.elements[x.k]; out[x.k] = x.type==="checkbox" ? el.checked : x.type==="number" ? (el.value===""?"":Number(el.value)) : el.value.trim(); });
+    fields.forEach(x => {
+      if (x.type === "days") { out[x.k] = [...form.querySelectorAll("input[data-day]")].filter(el => el.checked).map(el => Number(el.dataset.day)); return; }
+      const el = form.elements[x.k];
+      out[x.k] = x.type==="checkbox" ? el.checked : x.type==="number" ? (el.value===""?"":Number(el.value)) : el.value.trim();
+    });
     onSave(out); save(); dlg.close(); render();
   };
   dlg.querySelector("#cx").onclick = () => dlg.close();
@@ -142,8 +205,12 @@ function editClass(id){
     {k:"term",label:"Term / semester (e.g. Spring 2027)"},
     {k:"credits",label:"Credits",type:"number"},
     {k:"instructor",label:"Instructor"},
-    {k:"schedule",label:"Days / time (e.g. Mon/Wed 10:00)"},
-    {k:"grade",label:"Grade (optional)"},
+    {k:"room",label:"Room / location"},
+    {k:"days",label:"Meets on",type:"days"},
+    {k:"start",label:"Starts",type:"time"},
+    {k:"end",label:"Ends",type:"time"},
+    {k:"schedule",label:"Schedule note (optional)"},
+    {k:"grade",label:"Grade (letter, e.g. A-, B+) for GPA"},
     {k:"notes",label:"Notes",type:"textarea"}
   ], c, v => { if (id) Object.assign(c, v); else S.classes.push({id:uid(), ...v}); }, id ? () => { S.classes = S.classes.filter(x => x.id !== id); } : null);
 }
@@ -168,6 +235,8 @@ function editIntern(id){
     {k:"status",label:"Status",type:"select",options:INTERN_STATUS,def:"interested"},
     {k:"deadline",label:"Application deadline",type:"date"},
     {k:"next",label:"Next step date (interview, follow-up)",type:"date"},
+    {k:"contact",label:"Contact person / email"},
+    {k:"pay",label:"Pay / stipend"},
     {k:"link",label:"Link"},
     {k:"notes",label:"Notes",type:"textarea"}
   ], c, v => { if (id) Object.assign(c, v); else S.internships.push({id:uid(), ...v}); }, id ? () => { S.internships = S.internships.filter(x => x.id !== id); } : null);
@@ -182,6 +251,36 @@ function editLog(id){
     {k:"next",label:"Tomorrow's plan",type:"textarea"}
   ], c, v => { if (id) Object.assign(c, v); else S.log.push({id:uid(), ...v}); }, id ? () => { S.log = S.log.filter(x => x.id !== id); } : null);
 }
+const WORK_TYPES = [["assignment","Assignment"],["exam","Exam"],["quiz","Quiz"],["project","Project"],["reading","Reading"]];
+function editWork(id){
+  const c = S.work.find(x => x.id === id) || {};
+  openForm(id?"Edit work":"Add assignment / exam", [
+    {k:"title",label:"Title",req:true},
+    {k:"type",label:"Type",type:"select",options:WORK_TYPES,def:"assignment"},
+    {k:"classId",label:"Class",type:"select",options:[["","— none —"], ...S.classes.map(x => [x.id, x.name])]},
+    {k:"due",label:"Due / exam date",type:"date"},
+    {k:"time",label:"Time (optional)",type:"time"},
+    {k:"done",label:"Done",type:"checkbox"},
+    {k:"notes",label:"Notes",type:"textarea"}
+  ], c, v => { if (id) Object.assign(c, v); else S.work.push({id:uid(), ...v}); }, id ? () => { S.work = S.work.filter(x => x.id !== id); } : null);
+}
+function editPlan(id){
+  const c = S.plan.find(x => x.id === id) || {};
+  openForm(id?"Edit requirement":"Add requirement", [
+    {k:"name",label:"Required class / requirement",req:true},
+    {k:"category",label:"Category (e.g. Core, Major, Electives, Gen Ed)",def:"Core"},
+    {k:"credits",label:"Credits",type:"number"},
+    {k:"classId",label:"Linked class (auto-checks when completed)",type:"select",options:[["","— not linked —"], ...S.classes.map(x => [x.id, x.name])]},
+    {k:"done",label:"Completed",type:"checkbox"}
+  ], c, v => { if (id) Object.assign(c, v); else S.plan.push({id:uid(), ...v}); }, id ? () => { S.plan = S.plan.filter(x => x.id !== id); } : null);
+}
+function quickAdd(){
+  const dlg = document.getElementById("dlg");
+  const opts = [["💡 Concept","editConcept()"],["📝 Assignment / exam","editWork()"],["🎓 Class","editClass()"],["💼 Internship","editIntern()"],["📓 Log my day","editLog()"],["✅ Degree requirement","editPlan()"]];
+  dlg.innerHTML = `<h2 style="margin-top:0">Add…</h2><div style="display:grid;gap:8px">${opts.map(([l,fn]) => `<button class="ghost" style="text-align:left" onclick="document.getElementById('dlg').close();${fn}">${l}</button>`).join("")}</div>
+    <div style="margin-top:12px"><button class="ghost small" onclick="document.getElementById('dlg').close()">Cancel</button></div>`;
+  dlg.showModal();
+}
 
 /* ---------- actions ---------- */
 function toggleCovered(id){
@@ -192,24 +291,133 @@ function toggleCovered(id){
   save(); render();
 }
 function setConceptStatus(id, st){ const c = S.concepts.find(x => x.id === id); if (c) { c.status = st; save(); render(); } }
+function toggleWork(id){ const w = S.work.find(x => x.id === id); if (w) { w.done = !w.done; save(); render(); } }
+function togglePlan(id){ const p = S.plan.find(x => x.id === id); if (p) { p.done = !p.done; save(); render(); } }
+function planDone(p){ const c = S.classes.find(x => x.id === p.classId); return !!p.done || !!(c && c.status === "done"); }
+function addStudyHours(h, cid){
+  const t = today();
+  let l = S.log.find(x => x.date === t);
+  if (!l) { l = {id:uid(), date:t, hours:0, mood:"🙂 Good", did:"", next:""}; S.log.push(l); }
+  l.hours = Math.round(((Number(l.hours)||0) + h) * 100) / 100;
+  l.did = (l.did ? l.did + "\n" : "") + "Focus session" + (cid ? " — " + className(cid) : "") + " (" + Math.round(h*60) + " min)";
+  save();
+}
+
+/* ---------- focus timer ---------- */
+function loadTimer(){
+  let t = null;
+  try { t = JSON.parse(localStorage.getItem(KEY + ".timer")); } catch(e){}
+  if (!t || typeof t !== "object") t = {mode:"focus", running:false, end:0, left:25*60, classId:"", focus:25, brk:5};
+  if (t.running && Date.now() > t.end + 2*3600*1000) { t.running = false; t.left = (t.mode==="focus" ? t.focus : t.brk) * 60; }
+  return t;
+}
+let T = loadTimer();
+function saveTimer(){ try { localStorage.setItem(KEY + ".timer", JSON.stringify(T)); } catch(e){} }
+function tLeft(){ return T.running ? Math.max(0, Math.round((T.end - Date.now())/1000)) : T.left; }
+function tTotal(){ return (T.mode==="focus" ? T.focus : T.brk) * 60; }
+function timerToggle(){
+  if (T.running) { T.left = tLeft(); T.running = false; }
+  else { if (T.left <= 0) T.left = tTotal(); T.end = Date.now() + T.left*1000; T.running = true; }
+  saveTimer(); render();
+}
+function timerReset(){ T.running = false; T.left = tTotal(); saveTimer(); render(); }
+function timerMode(m){ T.mode = m; timerReset(); }
+function timerSet(k, v){ T[k] = Math.max(1, Math.min(180, Number(v)||1)); if (!T.running) T.left = tTotal(); saveTimer(); render(); }
+function timerDone(){
+  T.running = false;
+  if (navigator.vibrate) navigator.vibrate([200,100,200]);
+  if (T.mode === "focus") { addStudyHours(T.focus/60, T.classId); notify("Focus session done", T.focus + " min logged. Take a break."); T.mode = "break"; }
+  else { notify("Break over", "Ready for another focus session?"); T.mode = "focus"; }
+  T.left = tTotal(); saveTimer(); render();
+}
+function timerLogSoFar(){
+  const el = T.mode === "focus" ? tTotal() - tLeft() : 0;
+  if (el < 60) { alert("Nothing to log yet (under a minute of focus)."); return; }
+  addStudyHours(el/3600, T.classId);
+  T.running = false; T.left = tTotal(); saveTimer(); render();
+  alert("Logged " + Math.round(el/60) + " min to today.");
+}
+setInterval(() => {
+  if (!T.running) return;
+  if (tLeft() <= 0) timerDone();
+  else { const el = document.getElementById("tm"); if (el) el.textContent = mmss(tLeft()); }
+}, 1000);
+
+/* ---------- reminders (fire while the app is open or reopened) ---------- */
+function notify(title, body){
+  try {
+    if (!("Notification" in window) || Notification.permission !== "granted") return;
+    const opts = {body, icon:"icon-192.png", tag:"studytrack"};
+    if ("serviceWorker" in navigator) navigator.serviceWorker.getRegistration().then(r => r ? r.showNotification(title, opts) : new Notification(title, opts)).catch(() => {});
+    else new Notification(title, opts);
+  } catch(e){}
+}
+function reminderItems(){
+  const t = today(), out = [];
+  S.work.filter(w => !w.done && w.due && daysUntil(w.due) <= 1).forEach(w => { const n = daysUntil(w.due); out.push((n<0?"Overdue: ":n===0?"Due today: ":"Due tomorrow: ") + w.title); });
+  const dc = S.concepts.filter(c => c.status !== "mastered" && (c.daily || (c.due && c.due <= t)) && !(c.covered||[]).includes(t)).length;
+  if (dc) out.push(dc + " concept" + (dc>1?"s":"") + " to cover today");
+  S.internships.forEach(i => {
+    if (["rejected","accepted"].includes(i.status)) return;
+    [[i.deadline,"Application due: "],[i.next,"Next step: "]].forEach(([d,l]) => { if (d && daysUntil(d) >= 0 && daysUntil(d) <= 2) out.push(l + i.company); });
+  });
+  return out;
+}
+function checkReminders(){
+  const st = S.settings;
+  if (!st.remind || !("Notification" in window) || Notification.permission !== "granted") return;
+  const now = new Date(), hhmm = String(now.getHours()).padStart(2,"0") + ":" + String(now.getMinutes()).padStart(2,"0");
+  if (st.last === today() || hhmm < st.time) return;
+  st.last = today(); save();
+  const items = reminderItems();
+  if (!items.length) return;
+  notify("StudyTrack — today", items.slice(0,3).join("\n") + (items.length > 3 ? "\n+" + (items.length-3) + " more" : ""));
+}
+function toggleRemind(on){
+  if (!on) { S.settings.remind = false; save(); render(); return; }
+  if (!("Notification" in window)) {
+    alert("This browser can't show notifications here. On iPhone, add the app to your Home Screen first (Safari → Share → Add to Home Screen), then open it from there.");
+    S.settings.remind = false; save(); render(); return;
+  }
+  Notification.requestPermission().then(p => {
+    S.settings.remind = (p === "granted");
+    if (p !== "granted") alert("Notifications are blocked for this app. Allow them in your phone's settings, then try again.");
+    save(); render(); if (p === "granted") checkReminders();
+  });
+}
+function testNotify(){
+  if (!("Notification" in window) || Notification.permission !== "granted") { alert("Turn on the daily reminder first and allow notifications."); return; }
+  notify("StudyTrack", "Test reminder. It works!");
+}
 
 /* ---------- views ---------- */
+function filterBar(key, opts){
+  return `<div class="filters">${opts.map(([v,l]) => `<button class="small ${filters[key]===v?"":"ghost"}" onclick="filters['${key}']='${v}';render()">${l}</button>`).join("")}</div>`;
+}
+
 function viewToday(){
-  const t = today();
+  const t = today(), wd = monIdx(new Date());
   const due = S.concepts.filter(c => c.status !== "mastered" && (c.daily || (c.due && c.due <= t)));
   const doneN = due.filter(c => (c.covered||[]).includes(t)).length;
-  const current = S.classes.filter(c => c.status === "inprogress");
+  const todays = S.classes.filter(c => c.status === "inprogress" && (c.days||[]).includes(wd)).sort((a,b) => (a.start||"").localeCompare(b.start||""));
+  const anyDays = S.classes.some(c => c.status === "inprogress" && (c.days||[]).length);
+  const work = S.work.filter(w => !w.done && w.due && daysUntil(w.due) <= 7).sort((a,b) => a.due.localeCompare(b.due));
   const dl = S.internships.flatMap(i => [
       i.deadline && ["applied","rejected","accepted","offer"].indexOf(i.status) < 0 ? {i, d:i.deadline, what:"Application due"} : null,
       i.next && ["rejected","accepted"].indexOf(i.status) < 0 ? {i, d:i.next, what:"Next step"} : null
     ]).filter(x => x && daysUntil(x.d) >= 0 && daysUntil(x.d) <= 14).sort((a,b) => a.d.localeCompare(b.d));
   const todayLog = S.log.find(l => l.date === t);
-  const mastered = S.concepts.filter(c => c.status === "mastered").length;
   return `
   <div class="stats">
     <div class="stat"><b>🔥 ${streak()}</b><span class="muted">day streak</span></div>
     <div class="stat"><b>${doneN}/${due.length}</b><span class="muted">concepts today</span></div>
-    <div class="stat"><b>${mastered}</b><span class="muted">mastered</span></div>
+    <div class="stat"><b>${fmtH(hoursOn(t))}</b><span class="muted">studied today</span></div>
+  </div>
+  <div class="card"><h2>Classes today</h2>
+    ${todays.length ? todays.map(c => `<div class="item" onclick="editClass('${c.id}')"><div class="t">${esc(c.name)} <span class="muted">${esc(c.code)}</span></div><div class="muted">${esc(when(c))}${c.instructor?" · "+esc(c.instructor):""}</div></div>`).join("") : `<div class="empty">${anyDays ? "No classes today." : "Set the meeting days on a class (School tab) and it will show up here."}</div>`}
+  </div>
+  <div class="card"><h2>Assignments &amp; exams (next 7 days)</h2>
+    ${work.length ? work.map(w => `<div class="item row"><input type="checkbox" onchange="toggleWork('${w.id}')"><div class="grow" onclick="editWork('${w.id}')"><div class="t">${esc(w.title)}</div><div class="muted">${esc(className(w.classId))}${w.time?" · "+tfmt(w.time):""}</div></div><div>${w.type==="exam"?`<span class="pill bad">exam</span>`:""}${dueLabel(w.due)}</div></div>`).join("") : `<div class="empty">Nothing due this week.</div>`}
   </div>
   <div class="card"><h2>Concepts to cover today</h2>
     ${due.length ? due.map(c => {
@@ -220,31 +428,64 @@ function viewToday(){
         <button class="small ghost" onclick="setConceptStatus('${c.id}','mastered')">Mastered</button></div>`;
     }).join("") : `<div class="empty">Nothing scheduled. Add a concept and mark it "review every day" or give it a date.</div>`}
   </div>
-  <div class="card"><h2>Classes right now</h2>
-    ${current.length ? current.map(c => `<div class="item" onclick="editClass('${c.id}')"><div class="t">${esc(c.name)} <span class="muted">${esc(c.code)}</span></div><div class="muted">${esc(c.schedule)}${c.instructor?" · "+esc(c.instructor):""}</div></div>`).join("") : `<div class="empty">No classes in progress yet.</div>`}
-  </div>
   <div class="card"><h2>Internship deadlines (next 14 days)</h2>
-    ${dl.length ? dl.map(x => { const n = daysUntil(x.d); return `<div class="item" onclick="editIntern('${x.i.id}')"><div class="t">${esc(x.i.company)}</div><div class="muted">${x.what}: ${fmt(x.d)} <span class="pill ${n<=3?"bad":"warn"}">${n===0?"today":n+"d"}</span></div></div>`; }).join("") : `<div class="empty">Nothing coming up.</div>`}
+    ${dl.length ? dl.map(x => `<div class="item" onclick="editIntern('${x.i.id}')"><div class="t">${esc(x.i.company)}</div><div class="muted">${x.what}: ${fmt(x.d)} ${dueLabel(x.d)}</div></div>`).join("") : `<div class="empty">Nothing coming up.</div>`}
   </div>
   <div class="card"><h2>Today's log</h2>
-    ${todayLog ? `<div onclick="editLog('${todayLog.id}')"><div>${esc(todayLog.mood)} ${todayLog.hours!==""&&todayLog.hours!=null?`· ${todayLog.hours}h`:""}</div><div class="muted">${esc(todayLog.did)}</div></div>` : `<button onclick="editLog()">Log your day</button>`}
+    ${todayLog ? `<div onclick="editLog('${todayLog.id}')"><div>${esc(todayLog.mood)} ${todayLog.hours!==""&&todayLog.hours!=null?`· ${todayLog.hours}h`:""}</div><div class="muted" style="white-space:pre-wrap">${esc(todayLog.did)}</div></div>` : `<button onclick="editLog()">Log your day</button>`}
+    <div style="margin-top:10px"><button class="ghost small" onclick="go('timer')">⏱ Start a focus session</button></div>
   </div>`;
 }
 
-function filterBar(key, opts){
-  return `<div class="filters">${opts.map(([v,l]) => `<button class="small ${filters[key]===v?"":"ghost"}" onclick="filters['${key}']='${v}';render()">${l}</button>`).join("")}</div>`;
+function viewClasses(){
+  const seg = `<div class="seg">${[["classes","Classes"],["work","Work"],["plan","Degree plan"]].map(([v,l]) => `<button class="${cs===v?"":"ghost"}" onclick="cs='${v}';render()">${l}</button>`).join("")}</div>`;
+  return seg + ({classes:subClasses, work:subWork, plan:subPlan})[cs]();
 }
 
-function viewClasses(){
+function subClasses(){
   const f = filters.classes;
   const list = S.classes.filter(c => f==="all" || c.status===f);
-  const credits = S.classes.filter(c => c.status==="done").reduce((a,c) => a + (Number(c.credits)||0), 0);
+  const done = S.classes.filter(c => c.status==="done");
+  const credits = done.reduce((a,c) => a + (Number(c.credits)||0), 0);
+  const g = gpaOf(done);
+  const cur = S.classes.filter(c => c.status==="inprogress").reduce((a,c) => a + (Number(c.credits)||0), 0);
   return `${filterBar("classes",[["all","All"],...CLASS_STATUS])}
-  <div class="muted" style="padding:4px 2px">${S.classes.filter(c=>c.status==="done").length} completed · ${credits} credits earned</div>
-  ${list.length ? list.map(c => `<div class="card" onclick="editClass('${c.id}')"><div class="row"><div class="grow"><div class="t" style="font-weight:700">${esc(c.name)} <span class="muted">${esc(c.code)}</span></div>
+  <div class="stats" style="margin:6px 0">
+    <div class="stat"><b>${g===null?"–":g.toFixed(2)}</b><span class="muted">GPA</span></div>
+    <div class="stat"><b>${credits}</b><span class="muted">credits earned</span></div>
+    <div class="stat"><b>${cur}</b><span class="muted">credits now</span></div>
+  </div>
+  ${list.length ? list.map(c => `<div class="card" onclick="editClass('${c.id}')"><div class="row"><div class="grow"><div style="font-weight:700">${esc(c.name)} <span class="muted">${esc(c.code)}</span></div>
     <div class="muted">${esc(c.term)}${c.credits!==""&&c.credits!=null?" · "+c.credits+" cr":""}${c.instructor?" · "+esc(c.instructor):""}</div>
-    ${c.schedule?`<div class="muted">${esc(c.schedule)}</div>`:""}</div>
-    <div><span class="pill ${c.status==="done"?"good":""}">${(CLASS_STATUS.find(x=>x[0]===c.status)||[])[1]||""}</span>${c.grade?`<div style="text-align:right;font-weight:700">${esc(c.grade)}</div>`:""}</div></div></div>`).join("") : `<div class="empty">No classes here yet. Tap + to add one.</div>`}`;
+    ${when(c)?`<div class="muted">${esc(when(c))}</div>`:""}</div>
+    <div><span class="pill ${c.status==="done"?"good":""}">${(CLASS_STATUS.find(x=>x[0]===c.status)||[])[1]||""}</span>${c.grade?`<div style="text-align:right;font-weight:700">${esc(c.grade)}</div>`:""}</div></div></div>`).join("") : `<div class="empty">No classes here yet. Tap + to add one.</div>`}
+  <div class="muted" style="padding:4px 2px">GPA uses completed classes that have credits and a letter grade (A, B+, etc.) on a 4.0 scale.</div>`;
+}
+
+function subWork(){
+  const f = filters.work;
+  const list = S.work.filter(w => f==="all" || (f==="open" ? !w.done : w.done))
+    .sort((a,b) => (a.due||"9999").localeCompare(b.due||"9999"));
+  return `${filterBar("work",[["open","To do"],["done","Done"],["all","All"]])}
+  ${list.length ? list.map(w => `<div class="card"><div class="row"><input type="checkbox" ${w.done?"checked":""} onchange="toggleWork('${w.id}')">
+    <div class="grow" onclick="editWork('${w.id}')"><div style="font-weight:700;${w.done?"text-decoration:line-through;opacity:.6":""}">${esc(w.title)}</div>
+    <div class="muted">${esc(className(w.classId))}${w.time?" · "+tfmt(w.time):""}</div></div>
+    <div style="text-align:right"><span class="pill ${w.type==="exam"?"bad":""}">${(WORK_TYPES.find(x=>x[0]===w.type)||[])[1]||"Work"}</span>${w.done?"":`<div>${dueLabel(w.due)}</div>`}</div></div></div>`).join("") : `<div class="empty">Nothing here. Tap + to add an assignment or exam.</div>`}`;
+}
+
+function subPlan(){
+  if (!S.plan.length) return `<div class="empty">Add the classes your degree requires (Core, Major, Electives…). Link each to one of your classes and it checks itself off when that class is completed. Tap + to start.</div>`;
+  const total = S.plan.length, dn = S.plan.filter(planDone).length;
+  const tc = S.plan.reduce((a,p) => a + (Number(p.credits)||0), 0), dc = S.plan.filter(planDone).reduce((a,p) => a + (Number(p.credits)||0), 0);
+  const cats = [...new Set(S.plan.map(p => p.category || "General"))];
+  return `<div class="card"><h2>Degree progress</h2><div class="muted">${dn} of ${total} requirements${tc?` · ${dc} of ${tc} credits`:""}</div><div class="bar"><i style="width:${Math.round(dn/total*100)}%"></i></div></div>
+  ${cats.map(cat => {
+    const items = S.plan.filter(p => (p.category || "General") === cat), n = items.filter(planDone).length;
+    return `<div class="card"><h2>${esc(cat)} <span class="muted">${n}/${items.length}</span></h2><div class="bar" style="margin-bottom:6px"><i style="width:${Math.round(n/items.length*100)}%"></i></div>
+    ${items.map(p => { const lc = S.classes.find(x => x.id === p.classId), auto = !!(lc && lc.status === "done");
+      return `<div class="item row"><input type="checkbox" ${planDone(p)?"checked":""} ${auto?"disabled":""} onchange="togglePlan('${p.id}')">
+      <div class="grow" onclick="editPlan('${p.id}')"><div class="t">${esc(p.name)}</div><div class="muted">${p.credits!==""&&p.credits!=null?p.credits+" cr":""}${lc?` · ${lc.status==="inprogress"?"in progress":esc(lc.name)}`:""}</div></div></div>`; }).join("")}</div>`;
+  }).join("")}`;
 }
 
 function viewConcepts(){
@@ -265,21 +506,89 @@ function viewIntern(){
   const cls = {offer:"good",accepted:"good",rejected:"bad",interview:"warn"};
   return `${filterBar("intern",[["all","All"],...INTERN_STATUS])}
   ${list.length ? list.map(i => `<div class="card" onclick="editIntern('${i.id}')"><div class="row"><div class="grow"><div style="font-weight:700">${esc(i.company)}</div>
-    <div class="muted">${esc(i.role)}${i.deadline?` · due ${fmt(i.deadline)}`:""}${i.next?` · next ${fmt(i.next)}`:""}</div>
-    ${i.link?`<div class="muted"><a href="${esc(i.link)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">Open link</a></div>`:""}</div>
+    <div class="muted">${esc(i.role)}${i.deadline?` · due ${fmt(i.deadline)}`:""}${i.next?` · next ${fmt(i.next)}`:""}${i.pay?` · ${esc(i.pay)}`:""}</div>
+    ${i.contact?`<div class="muted">Contact: ${esc(i.contact)}</div>`:""}
+    ${/^https?:\/\//i.test(i.link||"")?`<div class="muted"><a href="${esc(i.link)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">Open link</a></div>`:""}</div>
     <span class="pill ${cls[i.status]||""}">${(INTERN_STATUS.find(x=>x[0]===i.status)||[])[1]}</span></div></div>`).join("") : `<div class="empty">No internships tracked. Tap + to add one.</div>`}`;
 }
 
 function viewLog(){
   const list = [...S.log].sort((a,b) => b.date.localeCompare(a.date));
-  const week = S.log.filter(l => daysUntil(l.date) > -7 && daysUntil(l.date) <= 0).reduce((a,l) => a + (Number(l.hours)||0), 0);
-  return `<div class="muted" style="padding:4px 2px">${week} study hours in the last 7 days</div>
+  const bars = [];
+  for (let i = 6; i >= 0; i--) { const d = new Date(); d.setDate(d.getDate()-i); bars.push({d, h:hoursOn(iso(d))}); }
+  const mx = Math.max(1, ...bars.map(b => b.h)), wk = bars.reduce((a,b) => a + b.h, 0);
+  return `<div class="card"><h2>Study hours, last 7 days</h2><div class="muted">${fmtH(wk)} total</div>
+    <div class="chart">${bars.map(b => `<div class="col"><b>${b.h?Math.round(b.h*10)/10:""}</b><i style="height:${Math.round(b.h/mx*60)}px"></i>${DAYS[monIdx(b.d)].slice(0,2)}</div>`).join("")}</div></div>
   ${list.length ? list.map(l => `<div class="card" onclick="editLog('${l.id}')"><div class="row"><div class="grow" style="font-weight:700">${fmt(l.date)} ${esc(l.mood)}</div><div class="muted">${l.hours!==""&&l.hours!=null?l.hours+"h":""}</div></div>
     ${l.did?`<div style="white-space:pre-wrap">${esc(l.did)}</div>`:""}${l.next?`<div class="muted" style="margin-top:6px;white-space:pre-wrap">Next: ${esc(l.next)}</div>`:""}</div>`).join("") : `<div class="empty">No entries yet. Tap + to log your day.</div>`}`;
 }
 
+function viewWeek(){
+  const now = new Date(); now.setHours(12,0,0,0);
+  const mon = new Date(now); mon.setDate(now.getDate() - monIdx(now) + weekOff*7);
+  const sun = new Date(mon); sun.setDate(mon.getDate()+6);
+  const t = today();
+  let html = `<div class="row" style="margin:4px 0"><button class="ghost small" onclick="weekOff--;render()">‹ Prev</button><div class="grow muted" style="text-align:center">${fmt(iso(mon))} – ${fmt(iso(sun))}</div><button class="ghost small" onclick="weekOff=0;render()">Today</button><button class="ghost small" onclick="weekOff++;render()">Next ›</button></div>`;
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(mon); d.setDate(mon.getDate()+i); const ds = iso(d);
+    const cl = S.classes.filter(c => c.status==="inprogress" && (c.days||[]).includes(i)).sort((a,b) => (a.start||"").localeCompare(b.start||""));
+    const wk = S.work.filter(w => w.due === ds).sort((a,b) => (a.time||"").localeCompare(b.time||""));
+    const it = S.internships.filter(x => (x.deadline === ds && !["applied","rejected","accepted","offer"].includes(x.status)) || (x.next === ds && !["rejected","accepted"].includes(x.status)));
+    const hrs = hoursOn(ds);
+    html += `<div class="card ${ds===t?"today":""}"><h2>${DAYS[i]} ${fmt(ds)}${ds===t?` <span class="pill">today</span>`:""}${hrs?` <span class="muted">· ${fmtH(hrs)} studied</span>`:""}</h2>
+      ${cl.map(c => `<div class="item" onclick="editClass('${c.id}')"><div class="t">🎓 ${esc(c.name)}</div><div class="muted">${esc([c.start?tfmt(c.start)+(c.end?"–"+tfmt(c.end):""):"", c.room].filter(Boolean).join(" · "))}</div></div>`).join("")}
+      ${wk.map(w => `<div class="item" onclick="editWork('${w.id}')"><div class="t" style="${w.done?"text-decoration:line-through;opacity:.6":""}">${w.type==="exam"?"🧪":"📝"} ${esc(w.title)}</div><div class="muted">${esc(className(w.classId))}${w.time?" · "+tfmt(w.time):""}</div></div>`).join("")}
+      ${it.map(x => `<div class="item" onclick="editIntern('${x.id}')"><div class="t">💼 ${esc(x.company)}</div><div class="muted">${x.deadline===ds?"Application due":"Next step"}</div></div>`).join("")}
+      ${(cl.length+wk.length+it.length)?"":`<div class="muted">Free day</div>`}</div>`;
+  }
+  return html;
+}
+
+function searchResults(q){
+  q = q.trim().toLowerCase();
+  if (!q) return [];
+  const m = (...a) => a.join(" ").toLowerCase().includes(q), r = [];
+  S.classes.forEach(c => m(c.name,c.code,c.instructor,c.room,c.notes) && r.push({k:"Class", t:c.name, s:c.code||c.term||"", o:`editClass('${c.id}')`}));
+  S.work.forEach(w => m(w.title,w.notes) && r.push({k:w.type==="exam"?"Exam":"Work", t:w.title, s:className(w.classId)+(w.due?" · "+fmt(w.due):""), o:`editWork('${w.id}')`}));
+  S.concepts.forEach(c => m(c.title,c.notes) && r.push({k:"Concept", t:c.title, s:className(c.classId), o:`editConcept('${c.id}')`}));
+  S.internships.forEach(i => m(i.company,i.role,i.contact,i.notes) && r.push({k:"Internship", t:i.company, s:i.role||"", o:`editIntern('${i.id}')`}));
+  S.plan.forEach(p => m(p.name,p.category) && r.push({k:"Requirement", t:p.name, s:p.category||"", o:`editPlan('${p.id}')`}));
+  S.log.forEach(l => m(l.did,l.next) && r.push({k:"Log", t:fmt(l.date), s:(l.did||"").slice(0,70), o:`editLog('${l.id}')`}));
+  return r;
+}
+function renderSearch(){
+  const r = searchResults(searchQ);
+  if (!searchQ.trim()) return `<div class="empty">Search classes, assignments, concepts, internships, requirements and log entries.</div>`;
+  if (!r.length) return `<div class="empty">No matches.</div>`;
+  return r.slice(0,50).map(x => `<div class="card" onclick="${x.o}"><div class="row"><div class="grow"><div style="font-weight:700">${esc(x.t)}</div><div class="muted">${esc(x.s)}</div></div><span class="pill">${x.k}</span></div></div>`).join("");
+}
+function doSearch(v){ searchQ = v; document.getElementById("sres").innerHTML = renderSearch(); }
+function viewSearch(){
+  return `<input id="sq" type="search" placeholder="Search everything…" value="${esc(searchQ)}" oninput="doSearch(this.value)" style="margin:6px 0"><div id="sres">${renderSearch()}</div>`;
+}
+
+function viewTimer(){
+  const left = tLeft();
+  return `<div class="card">
+    <div class="seg"><button class="${T.mode==="focus"?"":"ghost"}" onclick="timerMode('focus')">Focus</button><button class="${T.mode==="break"?"":"ghost"}" onclick="timerMode('break')">Break</button></div>
+    <div class="timer" id="tm">${mmss(left)}</div>
+    <label>Studying for<select onchange="T.classId=this.value;saveTimer()"><option value="">No specific class</option>${S.classes.filter(c=>c.status==="inprogress").map(c => `<option value="${c.id}" ${T.classId===c.id?"selected":""}>${esc(c.name)}</option>`).join("")}</select></label>
+    <div class="row" style="margin-top:14px"><button class="grow" onclick="timerToggle()">${T.running?"Pause":"Start"}</button><button class="ghost" onclick="timerReset()">Reset</button></div>
+    <div style="margin-top:10px"><button class="ghost small" onclick="timerLogSoFar()">Log time so far</button></div>
+  </div>
+  <div class="card"><h2>Settings</h2><div class="two"><label>Focus (min)<input type="number" min="1" max="180" value="${T.focus}" onchange="timerSet('focus',this.value)"></label><label>Break (min)<input type="number" min="1" max="180" value="${T.brk}" onchange="timerSet('brk',this.value)"></label></div>
+  <p class="muted">Finished focus sessions are added to today's study hours automatically. Keep the app open while the timer runs.</p></div>
+  <div class="card"><h2>Today</h2><div>${fmtH(hoursOn(today()))} studied</div></div>`;
+}
+
 function viewMore(){
-  return `<div class="card"><h2>Your name</h2><input id="nm" value="${esc(S.name)}" placeholder="Name" onchange="S.name=this.value.trim();save();render()"></div>
+  const st = S.settings;
+  return `<div class="card"><h2>Your name</h2><input value="${esc(S.name)}" placeholder="Name" onchange="S.name=this.value.trim();save();render()"></div>
+  <div class="card"><h2>Reminders</h2>
+    <p class="muted">A daily notification with what's due today or tomorrow. It appears when the app is open or when you open it after the set time. It can't wake a closed app, because that needs a server.</p>
+    <label class="chk"><input type="checkbox" ${st.remind?"checked":""} onchange="toggleRemind(this.checked)"> Daily reminder</label>
+    <label>Remind me after<input type="time" value="${esc(st.time)}" onchange="S.settings.time=this.value||'08:00';save()"></label>
+    <div style="margin-top:10px"><button class="ghost small" onclick="testNotify()">Send a test</button></div></div>
   <div class="card"><h2>Backup</h2><p class="muted">Your data lives only on this device. Export a backup now and then, or to move to a new phone.</p>
     <div class="row"><button onclick="exportData()">Export backup</button><button class="ghost" onclick="document.getElementById('imp').click()">Import</button></div>
     <input type="file" id="imp" accept="application/json" hidden onchange="importData(this)"></div>
@@ -293,24 +602,40 @@ function exportData(){
 function importData(inp){
   const f = inp.files[0]; if (!f) return;
   const r = new FileReader();
-  r.onload = () => { try { const d = JSON.parse(r.result); if (!Array.isArray(d.classes)) throw 0; S = Object.assign(blank(), d); save(); render(); alert("Backup restored."); } catch(e){ alert("That file is not a valid backup."); } };
+  r.onload = () => { try { const d = JSON.parse(r.result); if (!Array.isArray(d.classes)) throw 0; S = norm(d); save(); render(); alert("Backup restored."); } catch(e){ alert("That file is not a valid backup."); } };
   r.readAsText(f);
 }
 
 /* ---------- shell ---------- */
-const ADD = {classes:()=>editClass(), concepts:()=>editConcept(), intern:()=>editIntern(), log:()=>editLog(), today:()=>editConcept()};
+function addNew(){
+  if (tab === "classes") ({classes:editClass, work:editWork, plan:editPlan})[cs]();
+  else if (tab === "today") quickAdd();
+  else ({concepts:editConcept, intern:editIntern, log:editLog})[tab]?.();
+}
 function render(){
   const hr = new Date().getHours();
   const hello = (hr<12?"Good morning":hr<18?"Good afternoon":"Good evening") + (S.name?", "+S.name:"");
-  document.getElementById("title").textContent = tab==="today" ? hello : TABS.find(t=>t.id===tab).label;
+  document.getElementById("title").textContent = tab==="today" ? hello : TITLES[tab];
   document.getElementById("sub").textContent = tab==="today" ? new Date().toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric"}) : "";
-  document.getElementById("view").innerHTML = {today:viewToday,classes:viewClasses,concepts:viewConcepts,intern:viewIntern,log:viewLog,more:viewMore}[tab]();
-  document.getElementById("fab").style.display = ADD[tab] ? "" : "none";
+  document.getElementById("view").innerHTML = {today:viewToday,classes:viewClasses,concepts:viewConcepts,intern:viewIntern,log:viewLog,week:viewWeek,search:viewSearch,timer:viewTimer,more:viewMore}[tab]();
+  document.getElementById("fab").style.display = ["today","classes","concepts","intern","log"].includes(tab) ? "" : "none";
   document.getElementById("nav").innerHTML = TABS.map(t => `<button class="${t.id===tab?"on":""}" onclick="go('${t.id}')"><span>${t.icon}</span>${t.label}</button>`).join("");
+  document.getElementById("hbtns").innerHTML = HBTNS.map(([id,ic,lab]) => `<button class="ghost ${id===tab?"on":""}" aria-label="${lab}" onclick="go('${id}')">${ic}</button>`).join("");
 }
-function go(t){ tab = t; render(); window.scrollTo(0,0); }
-document.getElementById("fab").onclick = () => ADD[tab] && ADD[tab]();
+function go(t){
+  tab = t; render(); window.scrollTo(0,0);
+  if (t === "search") { const el = document.getElementById("sq"); if (el) el.focus(); }
+}
+document.getElementById("fab").onclick = addNew;
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) return;
+  if (T.running && tLeft() <= 0) timerDone();
+  checkReminders();
+  if (!document.getElementById("dlg").open && tab !== "search") render();
+});
+setInterval(checkReminders, 60000);
 render();
+checkReminders();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
 </script>
 </body>
